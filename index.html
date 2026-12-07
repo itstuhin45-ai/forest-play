@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FOREST PLAY</title>
+  <style>
+    :root { color-scheme: dark; --bg:#07130d; --panel:#10251a; --green:#27ae60; --text:#e8f5ec; --muted:#a8c2b0; }
+    * { box-sizing:border-box }
+    body { margin:0; font-family:Arial,sans-serif; background:linear-gradient(140deg,#06110b,#10291a); color:var(--text); min-height:100vh; }
+    main { width:min(520px,92vw); margin:34px auto; }
+    header { text-align:center; margin-bottom:22px; }
+    header h1 { letter-spacing:3px; margin:0; color:#74e39c; }
+    header p { color:var(--muted); margin-top:8px; }
+    .card { background:rgba(16,37,26,.96); border:1px solid #28583a; border-radius:18px; padding:22px; margin:14px 0; box-shadow:0 12px 32px #0005; }
+    h2 { margin:0 0 14px; font-size:20px; }
+    label { display:block; color:var(--muted); font-size:13px; margin:12px 0 6px; }
+    input { width:100%; padding:13px; border-radius:10px; border:1px solid #416b50; background:#07150d; color:white; font-size:15px; }
+    button { border:0; border-radius:10px; padding:12px 15px; background:var(--green); color:#041109; font-weight:700; cursor:pointer; margin:8px 6px 0 0; }
+    button.secondary { background:#294b36; color:#e8f5ec; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    .hidden { display:none; }
+    .muted { color:var(--muted); font-size:13px; line-height:1.5; }
+    .status { min-height:20px; color:#ffd98a; font-size:13px; margin-top:12px; }
+    .pill { display:inline-block; background:#1b3b28; border:1px solid #39734c; padding:7px 11px; border-radius:99px; margin:4px 5px 4px 0; }
+    #userEmail { overflow-wrap:anywhere; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>🌲 FOREST PLAY</h1>
+    <p>Play • Connect • Have fun</p>
+  </header>
+
+  <section id="authCard" class="card">
+    <h2>Create account / Login</h2>
+    <p class="muted">Use an email address you control. Never share your password or OTP with anyone.</p>
+    <label for="name">Display name (for new accounts)</label>
+    <input id="name" maxlength="20" placeholder="Your player name">
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" minlength="6" placeholder="At least 6 characters">
+    <button id="registerBtn">Create account</button>
+    <button id="loginBtn" class="secondary">Login</button>
+    <div id="authStatus" class="status" role="status"></div>
+  </section>
+
+  <section id="profileCard" class="card hidden">
+    <h2>Welcome to FOREST PLAY</h2>
+    <p><span class="pill">Player: <b id="playerName">—</b></span></p>
+    <p><span class="pill">Free coins: <b id="coinBalance">1000</b> 🪙</span></p>
+    <p class="muted" id="userEmail"></p>
+    <button id="refreshBtn" class="secondary">Refresh profile</button>
+    <button id="logoutBtn">Logout</button>
+    <div id="profileStatus" class="status" role="status"></div>
+  </section>
+
+  <section class="card">
+    <h2>Coming next</h2>
+    <p class="muted">Friends, live chat, voice rooms, gifts, levels and admin tools will be added after the online account system is tested.</p>
+    <p class="muted">This starter is an early test build, not a public-ready app. Do not use real personal information.</p>
+  </section>
+</main>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import {
+    getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+    onAuthStateChanged, signOut, updateProfile
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import {
+    getFirestore, doc, setDoc, getDoc, serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  import { firebaseConfig } from "./firebase-config.js";
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  const $ = (id) => document.getElementById(id);
+  const authCard = $("authCard"), profileCard = $("profileCard");
+  const showStatus = (id, message) => $(id).textContent = message;
+
+  $("registerBtn").addEventListener("click", async () => {
+    const name = $("name").value.trim();
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    if (!name || name.length < 2) return showStatus("authStatus", "Enter a display name (at least 2 characters).");
+    if (password.length < 6) return showStatus("authStatus", "Password must be at least 6 characters.");
+    try {
+      showStatus("authStatus", "Creating account…");
+      const result = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(result.user, { displayName: name });
+      await setDoc(doc(db, "users", result.user.uid), {
+        displayName: name,
+        email: result.user.email,
+        coinBalance: 1000,
+        level: 1,
+        xp: 0,
+        createdAt: serverTimestamp()
+      });
+      showStatus("authStatus", "Account created!");
+    } catch (error) {
+      showStatus("authStatus", friendlyError(error));
+    }
+  });
+
+  $("loginBtn").addEventListener("click", async () => {
+    try {
+      showStatus("authStatus", "Logging in…");
+      await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+      showStatus("authStatus", "Logged in!");
+    } catch (error) {
+      showStatus("authStatus", friendlyError(error));
+    }
+  });
+
+  $("logoutBtn").addEventListener("click", () => signOut(auth));
+  $("refreshBtn").addEventListener("click", () => loadProfile(auth.currentUser));
+
+  async function loadProfile(user) {
+    if (!user) return;
+    showStatus("profileStatus", "Loading profile…");
+    try {
+      const snap = await getDoc(doc(db, "users", user.uid));
+      if (!snap.exists()) {
+        showStatus("profileStatus", "Profile not found. Contact the app administrator.");
+        return;
+      }
+      const data = snap.data();
+      $("playerName").textContent = data.displayName || user.displayName || "Player";
+      $("coinBalance").textContent = Number(data.coinBalance ?? 0).toLocaleString("en-IN");
+      $("userEmail").textContent = user.email || "";
+      showStatus("profileStatus", "Profile loaded successfully.");
+    } catch (error) {
+      showStatus("profileStatus", friendlyError(error));
+    }
+  }
+
+  onAuthStateChanged(auth, async (user) => {
+    authCard.classList.toggle("hidden", !!user);
+    profileCard.classList.toggle("hidden", !user);
+    if (user) await loadProfile(user);
+  });
+
+  function friendlyError(error) {
+    const messages = {
+      "auth/email-already-in-use": "This email already has an account. Try Login.",
+      "auth/invalid-email": "Enter a valid email address.",
+      "auth/weak-password": "Choose a stronger password (at least 6 characters).",
+      "auth/invalid-credential": "Email or password is incorrect.",
+      "auth/network-request-failed": "Network error. Check your internet connection."
+    };
+    return messages[error.code] || "Something went wrong. Check Firebase setup and try again.";
+  }
+</script>
+</body>
+</html>
